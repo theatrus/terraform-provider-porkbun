@@ -65,6 +65,9 @@ func (r *DnsRecordResource) Schema(ctx context.Context, req resource.SchemaReque
 			"domain": schema.StringAttribute{
 				MarkdownDescription: "The domain for the record being created.",
 				Required:            true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The record ID.",
@@ -83,6 +86,10 @@ func (r *DnsRecordResource) Schema(ctx context.Context, req resource.SchemaReque
 			"name": schema.StringAttribute{
 				MarkdownDescription: "The full name of the record being created, including the subdomain and the domain itself.",
 				Computed:            true,
+				// Fixed by domain and subdomain, both of which force replacement.
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"type": schema.StringAttribute{
 				MarkdownDescription: "The type of record being created. Valid types are: A, MX, CNAME, ALIAS, TXT, NS, AAAA, SRV, TLSA, CAA, HTTPS, SVCB.",
@@ -223,10 +230,13 @@ func (r *DnsRecordResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
+	// The edit endpoint's "name" is the subdomain, as for create, and an empty
+	// or missing one means the apex. Sending the computed full name (unknown
+	// in the plan, so "") moved every edited subdomain record to the apex.
 	params := apiclient.DnsEditRecordByDomainAndIdJSONRequestBody{
 		Apikey:       r.apiKey,
 		Secretapikey: r.secretKey,
-		Name:         data.Name.ValueStringPointer(),
+		Name:         ptr.Ptr(data.Subdomain.ValueString()),
 		Type:         data.Type.ValueString(),
 		Content:      data.Content.ValueString(),
 	}
